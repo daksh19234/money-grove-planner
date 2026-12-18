@@ -280,6 +280,20 @@ h1, h2, h3, .mw-brand-word { font-family: 'Manrope', sans-serif; }
 .mw-legend-percent { font-weight: 700; }
 .mw-chart-summary { display: flex; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 16px; font-size: 11px; }
 .mw-chart-summary > span { color: var(--muted-foreground); }
+.mw-month-chart { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; gap: 14px; margin: 4px 0 22px; }
+.mw-month-column { display: grid; grid-template-rows: 20px 148px auto; justify-items: center; gap: 9px; min-width: 0; }
+.mw-month-value { max-width: 100%; overflow: hidden; color: var(--muted-foreground); font-size: 9px; font-variant-numeric: tabular-nums; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.mw-month-track { display: flex; align-items: end; width: min(52px, 72%); height: 100%; overflow: hidden; border-bottom: 1px solid var(--border); border-radius: 8px 8px 3px 3px; background: var(--chart-track); }
+.mw-month-fill { display: block; width: 100%; border-radius: 7px 7px 2px 2px; background: var(--chart-3); transition: height 180ms ease; }
+.mw-month-fill.is-current { background: var(--primary); }
+.mw-month-label { color: var(--muted-foreground); font-size: 10px; font-weight: 600; }
+.mw-current-category-list { display: grid; gap: 20px; margin: 0; padding: 0; list-style: none; }
+.mw-current-category-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 10px; }
+.mw-current-category-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.mw-current-category-heading strong { flex-shrink: 0; font-size: 10px; }
+.mw-current-category-track { height: 7px; overflow: hidden; border-radius: 99px; background: var(--chart-track); }
+.mw-current-category-track > span { display: block; height: 100%; border-radius: inherit; }
+.mw-current-categories .mw-empty-state { padding: 20px 8px; }
 .mw-insight { display: flex; gap: 13px; margin-bottom: 22px; }
 .mw-insight-icon { color: var(--primary); padding: 8px; height: fit-content; background: var(--background); border-radius: 9px; flex-shrink: 0; }
 .mw-insight h3 { font-size: 12px; font-weight: 800; margin-bottom: 6px; }
@@ -457,6 +471,10 @@ h1, h2, h3, .mw-brand-word { font-family: 'Manrope', sans-serif; }
   .mw-metric-icon { width: 30px; height: 30px; border-radius: 9px; }
   .mw-card { padding: 20px 16px; }
   .mw-chart-layout { flex-direction: row; gap: 20px; }
+  .mw-month-chart { gap: 6px; }
+  .mw-month-value { font-size: 8px; }
+  .mw-month-track { width: min(38px, 78%); }
+  .mw-month-column { grid-template-rows: 20px 132px auto; }
   .mw-donut { width: 138px; height: 138px; }
   .mw-donut-center strong { font-size: 18px; }
   .mw-section-heading h2 { font-size: 18px; }

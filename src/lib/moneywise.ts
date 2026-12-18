@@ -41,6 +41,13 @@ export type CategorySummary = {
   sharePercent: number;
 };
 
+export type MonthlySpendingSummary = {
+  month: string;
+  label: string;
+  fullLabel: string;
+  amountCents: number;
+};
+
 export const STORAGE_KEY = "moneywise.browser-data.v1";
 
 export const INCOME_CATEGORIES = ["Pocket money", "Gift", "Other income"] as const;
@@ -243,6 +250,52 @@ export function summarizeCategories(entries: MoneyEntry[]): CategorySummary[] {
       sharePercent: totalSpent > 0 ? Math.round((amountCents / totalSpent) * 100) : 0,
     }))
     .sort((a, b) => b.amountCents - a.amountCents);
+}
+
+/** Returns the last six calendar months of expenses, including months with no spending. */
+export function summarizeMonthlySpending(
+  entries: MoneyEntry[],
+  now = new Date(),
+  monthCount = 6,
+): MonthlySpendingSummary[] {
+  const count = Number.isFinite(monthCount) ? Math.max(1, Math.floor(monthCount)) : 6;
+  const totals = new Map<string, number>();
+  const months: MonthlySpendingSummary[] = [];
+
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1, 12);
+    const year = date.getFullYear();
+    const monthNumber = String(date.getMonth() + 1).padStart(2, "0");
+    const key = `${year}-${monthNumber}`;
+    months.push({
+      month: key,
+      label: new Intl.DateTimeFormat("en-IN", { month: "short" }).format(date),
+      fullLabel: new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" }).format(date),
+      amountCents: 0,
+    });
+    totals.set(key, 0);
+  }
+
+  for (const entry of entries) {
+    if (entry.type !== "out") continue;
+    const key = entry.date.slice(0, 7);
+    if (totals.has(key)) totals.set(key, (totals.get(key) ?? 0) + entry.amountCents);
+  }
+
+  return months.map((month) => ({ ...month, amountCents: totals.get(month.month) ?? 0 }));
+}
+
+export function getMonthlySpendingComparison(currentCents: number, previousCents: number): string {
+  if (previousCents <= 0) {
+    return currentCents <= 0
+      ? "No expenses recorded this month yet."
+      : `You’ve recorded ${formatRupees(currentCents)} this month. Add last month’s expenses to compare.`;
+  }
+  const difference = currentCents - previousCents;
+  if (difference === 0) return "You’ve spent the same amount as last month.";
+  const percent = Math.max(1, Math.round((Math.abs(difference) / previousCents) * 100));
+  const direction = difference > 0 ? "more" : "less";
+  return `You spent ${percent}% ${direction} than last month (${formatRupees(Math.abs(difference))} ${direction}).`;
 }
 
 export function getDashboardTotals(entries: MoneyEntry[]) {

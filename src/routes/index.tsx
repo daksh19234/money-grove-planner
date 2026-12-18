@@ -9,6 +9,7 @@ import {
   BookOpen,
   Bus,
   CalendarDays,
+  ChartNoAxesColumnIncreasing,
   Check,
   ChevronRight,
   CircleDollarSign,
@@ -57,11 +58,14 @@ import {
   getDashboardTotals,
   getGoalAlert,
   getGoalProgress,
+  getMonthlySpendingComparison,
   getSpendingAlert,
   localDateValue,
   sortEntriesNewestFirst,
   summarizeCategories,
+  summarizeMonthlySpending,
   type EntryType,
+  type MonthlySpendingSummary,
   type MoneyEntry,
   type SavingsGoal,
 } from "@/lib/moneywise";
@@ -112,6 +116,10 @@ const sectionTitles = {
     title: "Big plans start small.",
     subtitle: "A clear target turns saving into a plan you can actually follow.",
   },
+  insights: {
+    title: "Your spending, in perspective.",
+    subtitle: "Spot monthly patterns and see what your everyday choices add up to.",
+  },
 } as const;
 
 type Section = keyof typeof sectionTitles;
@@ -138,7 +146,7 @@ export const Route = createFileRoute("/")({
 });
 
 function parseSection(value: string | undefined): Section {
-  return value === "activity" || value === "goal" ? value : "overview";
+  return value === "activity" || value === "goal" || value === "insights" ? value : "overview";
 }
 
 function MoneywiseApp() {
@@ -204,6 +212,7 @@ function MoneywiseApp() {
 
   const totals = useMemo(() => getDashboardTotals(entries), [entries]);
   const categorySummary = useMemo(() => summarizeCategories(entries), [entries]);
+  const monthlySpending = useMemo(() => summarizeMonthlySpending(entries), [entries]);
   const spendingAlert = useMemo(() => getSpendingAlert(entries), [entries]);
   const goalAlert = useMemo(() => getGoalAlert(totals.balance, goal), [goal, totals.balance]);
   const orderedEntries = useMemo(() => sortEntriesNewestFirst(entries), [entries]);
@@ -423,6 +432,10 @@ function MoneywiseApp() {
           />
         ) : null}
 
+        {activeSection === "insights" ? (
+          <InsightsSection entries={entries} monthlySpending={monthlySpending} onAdd={addEntry} />
+        ) : null}
+
         <footer className="mw-page-footer">
           <span>MoneyWise</span>
           <span>{copy.footer}</span>
@@ -497,6 +510,7 @@ function Navigation({
     { view: "overview", label: "Overview", icon: LayoutDashboard },
     { view: "activity", label: "Activity", icon: ArrowLeftRight },
     { view: "goal", label: "Savings goal", icon: Target },
+    { view: "insights", label: "Insights", icon: ChartNoAxesColumnIncreasing },
   ];
   return (
     <div className={mobile ? "mw-mobile-nav-links" : "mw-sidebar-nav"}>
@@ -720,6 +734,129 @@ function CategoryCard({
         <div className="mw-chart-empty"><CircleDollarSign size={28} /><span>Your spending chart will appear after your first expense.</span></div>
       )}
       <div className="mw-chart-summary"><span>Across {categories.length} {categories.length === 1 ? "category" : "categories"}</span><strong>{formatRupees(totalSpent)}</strong></div>
+    </section>
+  );
+}
+
+function InsightsSection({
+  entries,
+  monthlySpending,
+  onAdd,
+}: {
+  entries: MoneyEntry[];
+  monthlySpending: MonthlySpendingSummary[];
+  onAdd: () => void;
+}) {
+  const currentMonth = monthlySpending.at(-1);
+  const previousMonth = monthlySpending.at(-2);
+  const currentMonthEntries = currentMonth
+    ? entries.filter((entry) => entry.type === "out" && entry.date.startsWith(currentMonth.month))
+    : [];
+  const currentMonthCategories = summarizeCategories(currentMonthEntries);
+  const currentMonthTotal = currentMonth?.amountCents ?? 0;
+  const comparison = currentMonth && previousMonth
+    ? getMonthlySpendingComparison(currentMonthTotal, previousMonth.amountCents)
+    : "Add expenses to start building your monthly spending picture.";
+  const sixMonthTotal = monthlySpending.reduce((sum, month) => sum + month.amountCents, 0);
+  const maximum = Math.max(0, ...monthlySpending.map((month) => month.amountCents));
+
+  return (
+    <section className="mw-section-stack" aria-label="Spending insights">
+      <section className="mw-card mw-month-chart-card" aria-label="Monthly spending chart">
+        <div className="mw-section-heading">
+          <div>
+            <span className="mw-eyebrow">A six-month view</span>
+            <h2>Monthly spending</h2>
+          </div>
+          <span className="mw-category-period">Last 6 months</span>
+        </div>
+        <div className="mw-month-chart" role="list" aria-label="Monthly expense totals for the last six calendar months">
+          {monthlySpending.map((month, index) => {
+            const height = maximum > 0 && month.amountCents > 0
+              ? Math.max(4, (month.amountCents / maximum) * 100)
+              : 0;
+            return (
+              <div className="mw-month-column" role="listitem" aria-label={`${month.fullLabel}: ${formatRupees(month.amountCents)}`} key={month.month}>
+                <span className="mw-month-value">{formatRupees(month.amountCents)}</span>
+                <div className="mw-month-track" aria-hidden="true">
+                  <span
+                    className={`mw-month-fill${index === monthlySpending.length - 1 ? " is-current" : ""}`}
+                    style={{ height: `${height}%` }}
+                  />
+                </div>
+                <span className="mw-month-label">{month.label}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mw-chart-summary">
+          <span>Total across these six months</span>
+          <strong>{formatRupees(sixMonthTotal)}</strong>
+        </div>
+      </section>
+
+      <div className="mw-insights-grid mw-insight-detail-grid">
+        <section className="mw-card mw-alert-card">
+          <div className="mw-section-heading">
+            <div>
+              <span className="mw-eyebrow">Month in focus</span>
+              <h2>{currentMonth?.fullLabel ?? "This month"}</h2>
+            </div>
+            <span className="mw-soft-icon is-lavender"><Sparkles size={18} /></span>
+          </div>
+          <Insight icon={<CalendarDays size={17} />} title="Compared with last month" text={comparison} />
+          <Insight
+            icon={<CircleDollarSign size={17} />}
+            title="Spent so far"
+            text={currentMonthTotal > 0
+              ? `${formatRupees(currentMonthTotal)} recorded in expenses this month.`
+              : "No expenses recorded this month yet."}
+          />
+          {currentMonthCategories[0] ? (
+            <Insight
+              icon={<Lightbulb size={17} />}
+              title="Largest category"
+              text={`${currentMonthCategories[0].category} is ${currentMonthCategories[0].sharePercent}% of this month’s spending.`}
+            />
+          ) : null}
+          <p className="mw-insight-footnote">Insights use your saved expenses and update when entries change.</p>
+        </section>
+
+        <section className="mw-card mw-current-categories">
+          <div className="mw-section-heading">
+            <div>
+              <span className="mw-eyebrow">Where it went</span>
+              <h2>This month’s categories</h2>
+            </div>
+            <span className="mw-soft-icon is-peach"><Wallet size={18} /></span>
+          </div>
+          {currentMonthCategories.length ? (
+            <ul className="mw-current-category-list">
+              {currentMonthCategories.map((category, index) => (
+                <li key={category.category}>
+                  <div className="mw-current-category-heading">
+                    <span className="mw-current-category-name">
+                      <span className="mw-legend-dot" style={{ background: spendColors[index % spendColors.length] ?? "var(--chart-1)" }} />
+                      {category.category}
+                    </span>
+                    <strong>{formatRupees(category.amountCents)}</strong>
+                  </div>
+                  <div className="mw-current-category-track" aria-label={`${category.sharePercent}% of this month’s spending`}>
+                    <span style={{ width: `${category.sharePercent}%`, background: spendColors[index % spendColors.length] ?? "var(--chart-1)" }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              title="No spending to break down"
+              text="Add an expense this month and your category insights will show here."
+              onAdd={onAdd}
+              actionLabel="Add an expense"
+            />
+          )}
+        </section>
+      </div>
     </section>
   );
 }
