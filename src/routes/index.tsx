@@ -77,7 +77,7 @@ const modeCopy = {
     footer: "You’re viewing demo data. Nothing here is saved.",
     removedFrom: "from the demo",
   },
-  guest: {
+  browser: {
     status: "Saved on this device",
     noteTitle: "My data",
     footer: "Your money stays right here in your browser.",
