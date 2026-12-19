@@ -37,7 +37,6 @@ import { z } from "zod";
 import { EntryDialog } from "@/components/moneywise/entry-dialog";
 import { GoalDialog } from "@/components/moneywise/goal-dialog";
 import { ModeSwitcher } from "@/components/moneywise/mode-switcher";
-import { WelcomeDialog } from "@/components/moneywise/welcome-dialog";
 import {
   Dialog,
   DialogContent,
@@ -46,9 +45,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useAuthSession } from "@/hooks/use-auth-session";
 import { useMoneywiseData } from "@/hooks/use-moneywise-data";
-import { supabase } from "@/integrations/supabase/client";
 import {
   createEmptyData,
   EXPENSE_CATEGORIES,
@@ -69,7 +66,7 @@ import {
   type MoneyEntry,
   type SavingsGoal,
 } from "@/lib/moneywise";
-import { cleanGuestName, GUEST_NAME_KEY, MODE_STORAGE_KEY, parseMode, resolveActiveMode, type DataMode } from "@/lib/moneywise-modes";
+import { LEGACY_GUEST_NAME_KEY, MODE_STORAGE_KEY, parseMode, resolveActiveMode, type DataMode } from "@/lib/moneywise-modes";
 
 const NO_ENTRIES: MoneyEntry[] = [];
 
@@ -82,15 +79,9 @@ const modeCopy = {
   },
   guest: {
     status: "Saved on this device",
-    noteTitle: "Just for you",
+    noteTitle: "My data",
     footer: "Your money stays right here in your browser.",
     removedFrom: "from this device",
-  },
-  account: {
-    status: "Saved to your account",
-    noteTitle: "Your account",
-    footer: "Your money is saved to your account.",
-    removedFrom: "from your account",
   },
 } as const;
 
@@ -153,11 +144,8 @@ function MoneywiseApp() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const activeSection = parseSection(search.view);
-  const { user, ready: authReady } = useAuthSession();
   const [storedMode, setStoredMode] = useState<DataMode | null>(null);
   const [modeReady, setModeReady] = useState(false);
-  const [guestName, setGuestName] = useState<string | null>(null);
-  const [dialogStep, setDialogStep] = useState<"auth" | "guest" | null>(null);
   const [entryDialogOpen, setEntryDialogOpen] = useState(false);
   const [goalDialogOpen, setGoalDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -165,46 +153,33 @@ function MoneywiseApp() {
 
   useEffect(() => {
     try {
-      setStoredMode(parseMode(window.localStorage.getItem(MODE_STORAGE_KEY)));
-      setGuestName(cleanGuestName(window.localStorage.getItem(GUEST_NAME_KEY)));
+      setStoredMode(parseMode(window.localStorage.getItem(MODE_STORAGE_KEY)) ?? "browser");
     } catch {
-      setStoredMode(null);
+      setStoredMode("browser");
+    }
+    try {
+      window.localStorage.removeItem(LEGACY_GUEST_NAME_KEY);
+    } catch {
+      // The app does not use a name; blocked storage must not stop it from opening.
     }
     setModeReady(true);
   }, []);
 
-  function rememberMode(next: DataMode | null) {
+  function rememberMode(next: DataMode) {
     try {
-      if (next) window.localStorage.setItem(MODE_STORAGE_KEY, next);
-      else window.localStorage.removeItem(MODE_STORAGE_KEY);
+      window.localStorage.setItem(MODE_STORAGE_KEY, next);
     } catch {
       // Without browser storage the choice lasts until the page is closed.
     }
   }
 
-  function chooseMode(next: DataMode | null) {
+  function chooseMode(next: DataMode) {
     setStoredMode(next);
     rememberMode(next);
-    setDialogStep(null);
   }
 
-  function saveGuestName(name: string) {
-    setGuestName(name);
-    try {
-      window.localStorage.setItem(GUEST_NAME_KEY, name);
-    } catch {
-      // Without browser storage the name lasts until the page is closed.
-    }
-    chooseMode("guest");
-  }
-
-  async function signOut() {
-    await supabase.auth.signOut();
-    if (storedMode === "account") chooseMode(null);
-  }
-
-  const activeMode = modeReady ? resolveActiveMode(storedMode, Boolean(user)) : null;
-  const money = useMoneywiseData(activeMode, user?.id ?? null);
+  const activeMode = modeReady ? resolveActiveMode(storedMode) : null;
+  const money = useMoneywiseData(activeMode);
   const fallbackGoal = useMemo(() => createEmptyData().goal, []);
   const entries = money.data?.entries ?? NO_ENTRIES;
   const goal = money.data?.goal ?? fallbackGoal;
@@ -266,61 +241,25 @@ function MoneywiseApp() {
         return true;
       });
 
-  const booting = !modeReady || (storedMode === "account" && !authReady);
-  const welcomeDialog = (required: boolean) => (
-    <WelcomeDialog
-      open={required || dialogStep !== null}
-      required={required}
-      startAt={required ? "choose" : dialogStep ?? "auth"}
-      accountEmail={user ? user.email || "your account" : null}
-      guestName={guestName}
-      onGuestName={saveGuestName}
-      onOpenChange={(open) => !open && setDialogStep(null)}
-      onChoose={chooseMode}
-      onAccountPending={(pending) => rememberMode(pending ? "account" : storedMode)}
-    />
-  );
-
-  if (booting || !activeMode || !money.data) {
-    const failed = !booting && Boolean(activeMode) && money.loadError;
+  if (!modeReady || !activeMode || !money.data) {
     return (
       <main className="mw-loading-shell" aria-live="polite">
         <div className="mw-loading-card">
           <span className="mw-brand-mark"><WalletCards size={21} strokeWidth={2.2} /></span>
           <span className="mw-eyebrow">MoneyWise</span>
-          {failed ? (
-            <>
-              <p>We couldn’t load your saved entries. Check your connection and try again.</p>
-              <div className="mw-loading-actions">
-                <button type="button" className="mw-button mw-button-primary" onClick={money.retry}>Try again</button>
-                <button type="button" className="mw-button mw-button-secondary" onClick={() => chooseMode(null)}>Choose another mode</button>
-              </div>
-            </>
-          ) : booting || activeMode ? (
-            <p>Getting your money picture ready…</p>
-          ) : (
-            <p>Choose how you’d like to use MoneyWise.</p>
-          )}
+          <p>Getting your money picture ready…</p>
         </div>
-        {!booting && !activeMode ? welcomeDialog(true) : null}
       </main>
     );
   }
 
   const copy = modeCopy[activeMode];
-  const statusText = storageError
-    ? activeMode === "account" ? "Couldn’t save to your account" : "Browser storage unavailable"
-    : money.saving ? "Saving…" : copy.status;
+  const statusText = storageError ? "Browser storage unavailable" : copy.status;
   const switcher = (className: string) => (
     <ModeSwitcher
       mode={activeMode}
-      email={user ? user.email || "My account" : null}
-      guestName={guestName}
       className={className}
-      onChoose={(next) => (next === "guest" && !guestName ? setDialogStep("guest") : chooseMode(next))}
-      onRenameGuest={() => setDialogStep("guest")}
-      onSignIn={() => setDialogStep("auth")}
-      onSignOut={() => void signOut()}
+      onChoose={chooseMode}
     />
   );
 
@@ -355,7 +294,7 @@ function MoneywiseApp() {
 
         <header className="mw-page-header">
           <div className="mw-heading-copy">
-            <p className="mw-eyebrow">{activeMode === "guest" && guestName ? `Hi ${guestName} · ` : ""}{formatDate(localDateValue(new Date()), { weekday: "long", day: "numeric", month: "long" })}</p>
+            <p className="mw-eyebrow">{formatDate(localDateValue(new Date()), { weekday: "long", day: "numeric", month: "long" })}</p>
             <h1>{sectionTitles[activeSection].title}</h1>
             <p className="mw-page-subtitle">{sectionTitles[activeSection].subtitle}</p>
           </div>
@@ -373,9 +312,7 @@ function MoneywiseApp() {
 
         {storageError ? (
           <div className="mw-storage-warning" role="status">
-            {activeMode === "account"
-              ? "Your last change wasn’t saved to your account. Check your connection and make the change again."
-              : "Your browser couldn’t save changes. Check that local storage is available and try again."}
+            Your browser couldn’t save changes. Check that local storage is available and try again.
           </div>
         ) : null}
 
@@ -483,7 +420,6 @@ function MoneywiseApp() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {welcomeDialog(false)}
     </div>
   );
 }

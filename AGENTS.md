@@ -31,6 +31,5 @@ use the editor.
 
 ## Project rules
 
-- Sign-in is a dialog on the public `/` page, not a protected route: the app must open without an account (mock and guest modes). Why: judges and guests use it signed out.
-- `AuthSessionProvider` (src/hooks/use-auth-session.tsx, mounted in `__root.tsx`) is the only auth listener; read the user with `useAuthSession()`. Why: one subscriber avoids refetch thrash.
-- Each data mode has its own store, selected in `useMoneywiseData`: mock in memory, guest in localStorage, account in Lovable Cloud tables. Why: demo data must never leak into real data.
+- MoneyWise has no sign-in or name prompt; it opens in browser mode, with demo mode kept separate. Why: personal entries should save only in the current browser.
+- Each data mode has its own store, selected in `useMoneywiseData`: mock stays in memory and personal data uses browser localStorage. Why: demo entries must never leak into personal data.

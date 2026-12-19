@@ -379,7 +379,7 @@ h1, h2, h3, .mw-brand-word { font-family: 'Manrope', sans-serif; }
 .mw-mode-chip:hover { background: var(--mint); }
 .mw-mode-chip > svg { flex-shrink: 0; color: var(--primary); }
 .mw-mode-chip.is-mock { background: var(--lavender); }
-.mw-mode-chip.is-guest { background: var(--mint); }
+.mw-mode-chip.is-browser { background: var(--mint); }
 .mw-mode-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mw-mode-menu { width: min(290px, calc(100vw - 32px)); border-radius: 12px; padding: 6px; }
 .mw-mode-menu-label { font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted-foreground); }
